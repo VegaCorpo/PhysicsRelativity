@@ -48,7 +48,11 @@ add_library(orbital_physics_relativity SHARED
     src/PhysicsAPI.cpp
     src/RelativityPhysics.cpp
     src/components/StateSynchronizer.cpp
+    src/forces/EihTerms.cpp
+    src/forces/GravitationalPotential.cpp
     src/forces/NewtonianField.cpp
+    src/forces/PostNewtonianField.cpp
+    src/forces/Separation.cpp
     src/integration/Rk4.cpp
     src/kinematics/ProperTime.cpp
     src/utils/RelativityUtils.cpp

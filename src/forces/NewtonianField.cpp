@@ -1,7 +1,7 @@
 #include "forces/NewtonianField.hpp"
 
-#include <cmath>
 #include <utils/physicalConstants.hpp>
+#include "forces/Separation.hpp"
 
 using common::math::Vector3;
 
@@ -25,11 +25,9 @@ Vector3 physics::forces::NewtonianField::_pullOf(const RelativisticState& state,
     if (source == target)
         return {};
 
-    const Vector3 separation = state.positions[source] - state.positions[target];
-    const double softenedDistance =
-        std::sqrt(common::math::squaredNorm(separation) + state.softeningLength * state.softeningLength);
-    const double strength = common::constants::GRAVITATIONAL_CONSTANT * state.masses[source] /
-        (softenedDistance * softenedDistance * softenedDistance);
+    const Separation separation = separationBetween(state, source, target);
+    const double cubedDistance = separation.distance * separation.distance * separation.distance;
+    const double strength = common::constants::GRAVITATIONAL_CONSTANT * state.masses[source] / cubedDistance;
 
-    return separation * strength;
+    return separation.offset * strength;
 }
