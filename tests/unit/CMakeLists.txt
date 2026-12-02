@@ -13,7 +13,13 @@ CPMGetPackage("GTest")
 enable_testing()
 add_executable(physics_relativity_unit_tests
     relativity_utils_test.cpp
-    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/utils/RelativityUtils.cpp)
+    post_newtonian_field_test.cpp
+    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/utils/RelativityUtils.cpp
+    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/forces/EihTerms.cpp
+    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/forces/GravitationalPotential.cpp
+    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/forces/NewtonianField.cpp
+    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/forces/PostNewtonianField.cpp
+    ${PHYSICS_RELATIVITY_SOURCE_DIR}/src/forces/Separation.cpp)
 target_include_directories(physics_relativity_unit_tests PRIVATE ${PHYSICS_RELATIVITY_SOURCE_DIR}/src)
 target_link_libraries(physics_relativity_unit_tests PRIVATE Common GTest::gtest_main)
 target_compile_options(physics_relativity_unit_tests PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)

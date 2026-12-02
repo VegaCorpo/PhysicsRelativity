@@ -1,11 +1,19 @@
 #include "PhysicsAPI.hpp"
-#include "RelativityPhysics.hpp"
 #include <types/ModuleInfo.hpp>
+#include <utility>
+#include "forces/NewtonianField.hpp"
+#include "forces/PostNewtonianField.hpp"
+#include "integration/Rk4.hpp"
+#include "RelativityPhysics.hpp"
 
 extern "C" {
     std::unique_ptr<common::IPhysicsEngine> get_engine()
     {
-        return std::make_unique<physics::RelativityPhysics>();
+        auto newtonianField = std::make_unique<physics::forces::NewtonianField>();
+
+        return std::make_unique<physics::RelativityPhysics>(
+            std::make_unique<physics::forces::PostNewtonianField>(std::move(newtonianField)),
+            std::make_unique<physics::integration::Rk4>());
     }
 
     common::ModuleInfo get_module_info()
