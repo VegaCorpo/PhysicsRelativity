@@ -50,5 +50,6 @@ put `liborbital_physics_relativity.so` in its place.
 | [Extending the module](docs/extending.md) | Adding a force or an integrator without touching the existing code |
 | [Testing](docs/testing.md) | Unit tests and black-box validation |
 | [Performance](docs/performance.md) | Measured speed, version after version |
+| [Accuracy](docs/accuracy.md) | Measured errors, and the checks expected to fail |
 | [History](docs/history.md) | How the module evolved, step by step |
 | [Changelog](CHANGELOG.md) | Changes of every version |

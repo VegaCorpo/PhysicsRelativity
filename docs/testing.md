@@ -31,10 +31,5 @@ cd Physics/tests
 `--no-unit` skips the unit tests of the Physics module, which do not apply here, and `--results` keeps the results
 out of the Physics repository.
 
-Its checks were written for the Newtonian module. Some of them are expected to fail here, because they test
-behaviour this module does not have on purpose:
-
-- checks of time reversibility, convergence rate and identical results however a frame is split assume the
-  integrators of the Newtonian module, not RK4;
-- checks that expect Newtonian energy or angular momentum to stay constant fail, because relativistic gravity does
-  not conserve them.
+Its checks were written for the Newtonian module, so some of them are expected to fail here. The measured errors,
+and why each failing check fails, are in [Accuracy](accuracy.md).

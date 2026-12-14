@@ -28,8 +28,8 @@ COMMIT=$(git -C ../../PhysicsRelativity rev-parse --short=12 HEAD)
 ```
 
 physics-qa builds the module in a separate worktree, so the checkout is never touched. `--no-unit` skips the unit
-tests of the Physics module, which do not apply here. The run also stores the accuracy checks; some are expected to
-fail, see [Testing](testing.md).
+tests of the Physics module, which do not apply here. The run also stores the accuracy checks; their results, and the
+checks expected to fail, are in [Accuracy](accuracy.md).
 
 Then add a section at the top of the history below, with the date, the version, what changed, the machine and the
 CPU governor, and commit the new folder of `tests/results/` with it.
