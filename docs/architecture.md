@@ -1,44 +1,58 @@
 # Architecture
 
+## Reading the diagrams
+
+The flowcharts use the standard flowchart symbols (ISO 5807). They read from top to bottom, have a single start and a
+single end, and every decision is a yes/no question with one labelled exit per answer.
+
+| Symbol | Meaning |
+|---|---|
+| Rounded box | Start or end |
+| Rectangle | An action |
+| Rectangle with double sides | An action detailed in its own flowchart |
+| Diamond | A yes/no question |
+| Parallelogram | Data exchanged with the Core |
+| Small black dot | Junction: paths joining before going back up a loop |
+
+The class diagram follows UML: a dotted arrow with a hollow head means *implements*, a line starting with a filled
+diamond means *owns*, and a dotted arrow means *uses*.
+
 ## The module in the engine
 
 The Core never links against the module. It loads the physics plugin at startup, asks it for an engine through the
 `get_engine()` entry point, and from then on only talks to the `common::IPhysicsEngine` interface. This is what
-makes PhysicsRelativity and Physics interchangeable. The renderer never talks to the module either: it reads the
-states the Core publishes.
+makes PhysicsRelativity and Physics interchangeable.
+
+The flowchart shows what the Core's physics thread does with the module, from start to stop:
 
 ```mermaid
-flowchart LR
-    subgraph core["Core · orbital-engine"]
-        direction TB
-        loader["Module loader"]
-        thread["Physics thread"]
-        buffer["Triple buffer of world states"]
-    end
+flowchart TD
+    start(["Core starts"])
+    load["Load the plugin<br/>get_engine() creates RelativityPhysics"]
+    init[/"init(world)<br/>bodies of the scene"/]
+    running{"Simulation<br/>still running?"}
+    tick["Wait for the next physics tick"]
+    edited{"Bodies added<br/>or removed?"}
+    resync[/"syncIn(world)<br/>edited bodies"/]
+    due{"Physics step<br/>due this tick?"}
+    update[["update(dt)"]]
+    publish[/"publish()<br/>WorldState for the renderer"/]
+    next@{ shape: f-circ }
+    shutdown["shutdown()"]
+    stop(["Core stops"])
 
-    subgraph common["Common"]
-        api["IPhysicsEngine"]
-    end
-
-    subgraph plugin["Plugin · liborbital_physics_relativity.so"]
-        direction TB
-        factory["get_engine()"]
-        engine["RelativityPhysics"]
-    end
-
-    renderer["Renderer"]
-
-    loader -- "loads the library" --> factory
-    factory -- "creates" --> engine
-    engine -. "implements" .-> api
-    thread -- "init · update · publish" --> api
-    thread -- "published state" --> buffer
-    buffer -- "latest state" --> renderer
-
-    style core fill:#eef4ff,stroke:#3b6fd8
-    style common fill:#f3ecfb,stroke:#8250c8
-    style plugin fill:#eafaf3,stroke:#1a9a7c
+    start --> load --> init --> running
+    running -- Yes --> tick --> edited
+    edited -- Yes --> resync --> due
+    edited -- No --> due
+    due -- Yes --> update --> publish --> next
+    due -- No --> next
+    next --> running
+    running -- No --> shutdown --> stop
 ```
+
+The Core stores each published `WorldState` in a triple buffer. The renderer reads the latest one from its own
+thread: it never talks to the module.
 
 ## Classes and interfaces
 
@@ -48,43 +62,41 @@ specialised for this module in `src/integration/Bodies.hpp`. It does not know wh
 
 ```mermaid
 classDiagram
-    direction LR
+    direction TB
 
     class IPhysicsEngine {
         <<interface>>
         init(world)
         update(dt)
-        stepDuration()
         syncIn(world)
         publish() WorldState
+    }
+    class IIntegrator {
+        <<interface>>
+        step(bodies, field, duration)
     }
     class IAccelerationField {
         <<interface>>
         compute(state)
     }
-    class IIntegrator {
-        <<interface>>
-        step(bodies, field, duration)
-        forceEvaluationsPerStep()
-    }
-
     class RelativityPhysics {
         lorentzFactors()
         properTimes()
     }
     class RelativisticState
+    class Rk4
     class PostNewtonianField
     class NewtonianField
-    class Rk4
 
-    IPhysicsEngine <|.. RelativityPhysics
-    RelativityPhysics *-- RelativisticState
-    RelativityPhysics o-- IAccelerationField : field
-    RelativityPhysics o-- IIntegrator : integrator
-    IAccelerationField <|.. PostNewtonianField
-    IAccelerationField <|.. NewtonianField
-    PostNewtonianField o-- IAccelerationField : wraps
-    IIntegrator <|.. Rk4
+    IPhysicsEngine <|.. RelativityPhysics : implements
+    RelativityPhysics *-- RelativisticState : owns
+    RelativityPhysics *-- IIntegrator : owns, injected
+    RelativityPhysics *-- IAccelerationField : owns, injected
+    IIntegrator <|.. Rk4 : implements
+    IIntegrator ..> IAccelerationField : uses
+    IAccelerationField <|.. PostNewtonianField : implements
+    IAccelerationField <|.. NewtonianField : implements
+    PostNewtonianField *-- IAccelerationField : wraps
 ```
 
 The three interfaces come from Common. `TimeStep`, also from Common, cuts each update into steps.
@@ -102,36 +114,55 @@ return std::make_unique<physics::RelativityPhysics>(
 
 ## One update, step by step
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Core
-    participant Engine as RelativityPhysics
-    participant Sync as StateSynchronizer
-    participant Clocks as ProperTime
-    participant Integrator as Rk4
-    participant Field as PostNewtonianField
-    participant Inner as NewtonianField
+`update(dt)` advances the simulation by `dt` seconds of simulated time. `TimeStep` cuts this duration into equal steps,
+short enough for RK4 to stay accurate.
 
-    Core->>Engine: update(dt)
-    Engine->>Engine: cut dt into steps
-    Engine->>Sync: syncIn(world, state)
-    loop every step
-        Engine->>Clocks: advance every body's clock
-        Engine->>Integrator: step(bodies, field, duration)
-        loop every RK4 stage
-            Integrator->>Field: compute(state)
-            Field->>Inner: compute(state)
-        end
-    end
-    Engine->>Field: compute(state) for the final accelerations
-    Engine->>Engine: rotate the bodies
-    Engine->>Sync: syncOut(state, world)
-    Core->>Engine: publish()
-    Engine-->>Core: WorldState
+```mermaid
+flowchart TD
+    start(["update(dt)"])
+    split["Cut dt into equal steps<br/>(TimeStep)"]
+    valid{"Module running<br/>and dt valid?"}
+    load["Load the bodies<br/>(StateSynchronizer)"]
+    left{"Step left?"}
+    clocks["Refresh Lorentz factors,<br/>advance clocks<br/>(ProperTime)"]
+    rk4[["Advance one RK4 step"]]
+    final["Final accelerations<br/>and Lorentz factors"]
+    rotate["Rotate the bodies"]
+    save["Write the bodies back<br/>(StateSynchronizer)"]
+    stop(["End"])
+
+    start --> split --> valid
+    valid -- No --> stop
+    valid -- Yes --> load --> left
+    left -- Yes --> clocks --> rk4 --> left
+    left -- No --> final --> rotate --> save --> stop
 ```
 
-The update stops before step 3 when the module is paused or when `dt` is negative or not a number.
+`dt` is valid when it is a finite, strictly positive number that needs at most ten million steps. The module is not
+running between `physicsPause()` and `physicsResume()`.
+
+### One RK4 step
+
+RK4 evaluates the accelerations four times per step. `Rk4` only knows an `IAccelerationField`: each evaluation is a
+single call to `PostNewtonianField::compute`, which first lets the `NewtonianField` it wraps compute, then adds the
+1PN corrections.
+
+```mermaid
+flowchart TD
+    start(["Rk4::step"])
+    save["Save positions<br/>and velocities"]
+    newton["Newtonian accelerations<br/>(NewtonianField)"]
+    correction["Add 1PN corrections<br/>(PostNewtonianField)"]
+    accumulate["Add the stage<br/>to the weighted sum"]
+    last{"Fourth stage done?"}
+    move["Move the bodies<br/>to the next stage"]
+    combine["Combine the four stages<br/>into the new state"]
+    stop(["Return"])
+
+    start --> save --> newton --> correction --> accumulate --> last
+    last -- No --> move --> newton
+    last -- Yes --> combine --> stop
+```
 
 ## Data exchanged with the Core
 
