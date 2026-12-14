@@ -11,12 +11,9 @@ interchangeable.
 
 ## Features
 
-- **Relativistic gravity**: orbits are no longer perfect ellipses. Their closest point slowly turns around the
-  central body, as observed for Mercury around the Sun.
-- **Proper time**: every body carries its own clock, which falls behind the simulation clock when the body moves
-  fast.
-- **Lorentz transformations**: checked helpers to change reference frame, compose velocities and measure spacetime
-  intervals.
+- **Relativistic gravity**: Newtonian gravity plus the first corrections of general relativity.
+- **Body clocks**: every body carries its own clock, slowed down by its speed.
+- **Lorentz transformation helpers** in `src/utils/RelativityUtils.hpp`.
 - **Rotation** of each body around its own axis.
 
 ## Physics or PhysicsRelativity?
@@ -48,10 +45,9 @@ put `liborbital_physics_relativity.so` in its place.
 
 | Page | What you will find |
 |---|---|
-| [How it works](docs/how-it-works.md) | The physics in plain words, what happens in one frame, units and limits |
+| [Using the module](docs/usage.md) | Loading it, scene settings, what an update does, units and limits |
 | [Architecture](docs/architecture.md) | The classes, who owns what, and how data flows to and from the Core |
 | [Extending the module](docs/extending.md) | Adding a force or an integrator without touching the existing code |
-| [Lorentz transformations](docs/lorentz-transformations.md) | How to use the frame change helpers |
 | [Testing](docs/testing.md) | Unit tests and black-box validation |
 | [Performance](docs/performance.md) | Measured speed, version after version |
 | [History](docs/history.md) | How the module evolved, step by step |

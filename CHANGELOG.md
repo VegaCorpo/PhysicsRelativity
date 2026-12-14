@@ -17,8 +17,7 @@ before the first numbered version is told in the [history](docs/history.md).
 - Lorentz transformations in any direction, spatial rotations, frame chaining and relativistic velocity
   composition, all with checked inputs (#8).
 - Unit tests for the Lorentz transformations and the relativistic corrections (#8, #9).
-- Documentation in `docs/`: how the module works, architecture, extension guide, Lorentz transformations, testing,
-  performance and history.
+- Documentation in `docs/`: usage, architecture, extension guide, testing, performance and history.
 
 ### Changed
 

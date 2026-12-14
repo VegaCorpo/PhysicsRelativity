@@ -1,88 +1,165 @@
 # Architecture
 
-## Overview
+## The module in the engine
 
-`RelativityPhysics` implements `common::IPhysicsEngine`. It does no physics itself: it orchestrates an
-**acceleration field** (where accelerations come from) and an **integrator** (how time advances). Both are received
-in its constructor, behind the generic interfaces of `Common/integration`:
-
-- `common::integration::IAccelerationField<State>`
-- `common::integration::IIntegrator<Bodies, State>`
-
-`src/integration/Bodies.hpp` specialises them for this module as `physics::integration::IAccelerationField` and
-`physics::integration::IIntegrator`.
-
-The concrete classes are chosen in a single place, `get_engine()` in `src/PhysicsAPI.cpp`:
+The Core never links against the module. It loads the physics plugin at startup, asks it for an engine through the
+`get_engine()` entry point, and from then on only talks to the `common::IPhysicsEngine` interface. This is what
+makes PhysicsRelativity and Physics interchangeable. The renderer never talks to the module either: it reads the
+states the Core publishes.
 
 ```mermaid
 flowchart LR
-    Api["get_engine()"] --> Engine["RelativityPhysics"]
-    Engine -->|owns| PostNewtonian["PostNewtonianField"]
-    Engine -->|owns| Rk4["Rk4"]
-    PostNewtonian -->|wraps| Newtonian["NewtonianField"]
+    subgraph core["Core · orbital-engine"]
+        direction TB
+        loader["Module loader"]
+        thread["Physics thread"]
+        buffer["Triple buffer of world states"]
+    end
 
-    classDef entry fill:#d4edda,stroke:#2e8b57,stroke-width:2px,color:#000
-    classDef engine fill:#dbe9ff,stroke:#3b6fd8,stroke-width:1.5px,color:#000
-    classDef field fill:#e8dcf5,stroke:#8250c8,stroke-width:1.5px,color:#000
-    classDef integrator fill:#d5f5ee,stroke:#1a9a7c,stroke-width:1.5px,color:#000
-    class Api entry
-    class Engine engine
-    class PostNewtonian,Newtonian field
-    class Rk4 integrator
+    subgraph common["Common"]
+        api["IPhysicsEngine"]
+    end
+
+    subgraph plugin["Plugin · liborbital_physics_relativity.so"]
+        direction TB
+        factory["get_engine()"]
+        engine["RelativityPhysics"]
+    end
+
+    renderer["Renderer"]
+
+    loader -- "loads the library" --> factory
+    factory -- "creates" --> engine
+    engine -. "implements" .-> api
+    thread -- "init · update · publish" --> api
+    thread -- "published state" --> buffer
+    buffer -- "latest state" --> renderer
+
+    style core fill:#eef4ff,stroke:#3b6fd8
+    style common fill:#f3ecfb,stroke:#8250c8
+    style plugin fill:#eafaf3,stroke:#1a9a7c
 ```
 
-`PostNewtonianField` is a decorator: it receives another field, lets it compute the Newtonian accelerations, then
-adds the relativistic corrections on top. Neither `RelativityPhysics` nor `Rk4` knows which field they work with.
+## Classes and interfaces
+
+`RelativityPhysics` is the only class the Core sees. It does not create its collaborators: it receives an
+**acceleration field** and an **integrator** in its constructor, through interfaces from `Common/integration`
+specialised for this module in `src/integration/Bodies.hpp`. It does not know which concrete classes it works with.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class IPhysicsEngine {
+        <<interface>>
+        init(world)
+        update(dt)
+        stepDuration()
+        syncIn(world)
+        publish() WorldState
+    }
+    class IAccelerationField {
+        <<interface>>
+        compute(state)
+    }
+    class IIntegrator {
+        <<interface>>
+        step(bodies, field, duration)
+        forceEvaluationsPerStep()
+    }
+
+    class RelativityPhysics {
+        lorentzFactors()
+        properTimes()
+    }
+    class RelativisticState
+    class PostNewtonianField
+    class NewtonianField
+    class Rk4
+
+    IPhysicsEngine <|.. RelativityPhysics
+    RelativityPhysics *-- RelativisticState
+    RelativityPhysics o-- IAccelerationField : field
+    RelativityPhysics o-- IIntegrator : integrator
+    IAccelerationField <|.. PostNewtonianField
+    IAccelerationField <|.. NewtonianField
+    PostNewtonianField o-- IAccelerationField : wraps
+    IIntegrator <|.. Rk4
+```
+
+The three interfaces come from Common. `TimeStep`, also from Common, cuts each update into steps.
+
+`PostNewtonianField` wraps another field: it lets it compute first, then adds its own contribution. The concrete
+classes are chosen and assembled in a single place, `get_engine()` in `src/PhysicsAPI.cpp`:
+
+```cpp
+auto newtonianField = std::make_unique<physics::forces::NewtonianField>();
+
+return std::make_unique<physics::RelativityPhysics>(
+    std::make_unique<physics::forces::PostNewtonianField>(std::move(newtonianField)),
+    std::make_unique<physics::integration::Rk4>());
+```
+
+## One update, step by step
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Core
+    participant Engine as RelativityPhysics
+    participant Sync as StateSynchronizer
+    participant Clocks as ProperTime
+    participant Integrator as Rk4
+    participant Field as PostNewtonianField
+    participant Inner as NewtonianField
+
+    Core->>Engine: update(dt)
+    Engine->>Engine: cut dt into steps
+    Engine->>Sync: syncIn(world, state)
+    loop every step
+        Engine->>Clocks: advance every body's clock
+        Engine->>Integrator: step(bodies, field, duration)
+        loop every RK4 stage
+            Integrator->>Field: compute(state)
+            Field->>Inner: compute(state)
+        end
+    end
+    Engine->>Field: compute(state) for the final accelerations
+    Engine->>Engine: rotate the bodies
+    Engine->>Sync: syncOut(state, world)
+    Core->>Engine: publish()
+    Engine-->>Core: WorldState
+```
+
+The update stops before step 3 when the module is paused or when `dt` is negative or not a number.
+
+## Data exchanged with the Core
+
+The module works on its own copy of the world, so it runs on the Core's physics thread without locking anything
+shared with other modules.
+
+| When | Type | What the module uses |
+|---|---|---|
+| `init(world)`, `syncIn(world)` | `common::SpecificDataPhysics` | Entity ids, masses, positions, velocities, orientations, angular velocities, `epsilon` |
+| `publish()` | `common::WorldState` | Entity ids, positions, velocities, accelerations, orientations |
+| `lorentzFactors()`, `properTimes()` | `std::vector<double>` | One value per body, available on `RelativityPhysics` only |
+
+The Core calls `syncIn(world)` only when bodies are added or removed, after reading the latest state with
+`publish()`. `StateSynchronizer` keeps each body's clock by entity id across these changes.
 
 ## Source layout
 
 | Path | Responsibility |
 |---|---|
-| `PhysicsAPI.cpp` | Plugin entry points: builds the engine and its collaborators, reports the module name and version |
-| `RelativityPhysics` | Lifecycle, sub-stepping and orchestration of one frame |
-| `components/RelativisticState` | The bodies being simulated: ids, masses, positions, velocities, accelerations, Lorentz factors, proper times |
-| `components/StateSynchronizer` | Copies data between the Core's `common::SpecificDataPhysics` and the state, keeping clocks by entity id |
-| `forces/NewtonianField` | Newtonian acceleration of every body |
-| `forces/PostNewtonianField` | Adds the relativistic correction of every pair of bodies to an injected field |
-| `forces/EihTerms` | The correction for one pair of bodies, as a pure function |
-| `forces/GravitationalPotential` | Gravity felt by one body, needed by the corrections |
-| `forces/Separation` | Softened offset and distance between two bodies, shared by every force |
-| `integration/Bodies` | Module aliases of the Common interfaces, and the RK4 scratch memory |
-| `integration/Rk4` | The fourth-order Runge–Kutta integrator |
-| `kinematics/ProperTime` | Lorentz factors and clock updates |
-| `utils/RelativityUtils` | Standalone Lorentz transformation helpers, see [Lorentz transformations](lorentz-transformations.md) |
-
-## Data flow with the Core
-
-The module works on its own copy of the world, so it runs on the Core's physics thread without locking anything
-shared with other modules.
-
-```mermaid
-sequenceDiagram
-    participant Core
-    participant Engine as RelativityPhysics
-    participant State as RelativisticState
-
-    Core->>Engine: init(world)
-    Engine->>State: load the bodies
-    loop Every physics tick
-        opt Bodies were added or removed
-            Core->>Engine: publish()
-            Core->>Engine: syncIn(world)
-        end
-        Core->>Engine: update(dt)
-        Engine->>State: load the bodies, keep the clocks
-        Engine->>State: advance every sub-step
-        Engine->>Engine: save the bodies in its copy of the world
-        Core->>Engine: publish()
-        Engine-->>Core: positions, velocities, accelerations, orientations
-    end
-    Core->>Engine: shutdown()
-```
-
-`syncIn(world)` only replaces the module's copy of the world. The Core calls it when the scene is edited, after
-reading the latest state with `publish()`. The `dt` given to `update` is always a whole number of
-`stepDuration()`.
-
-Inside the module, the state stores one `common::math::Vector3` per body and per quantity. Masses are decoded once
-per frame to kilograms.
+| `PhysicsAPI.cpp` | Plugin entry points: assembles the engine, reports the module name and version |
+| `RelativityPhysics` | Lifecycle, time steps and orchestration of one update |
+| `components/RelativisticState` | The bodies being simulated, with their Lorentz factors and proper times |
+| `components/StateSynchronizer` | Copies data between the Core's world and the state, keeping clocks by entity id |
+| `forces/NewtonianField` | Newtonian accelerations |
+| `forces/PostNewtonianField` | Adds the relativistic corrections to an injected field |
+| `forces/EihTerms`, `forces/GravitationalPotential` | Helpers of `PostNewtonianField` |
+| `forces/Separation` | Distance between two bodies, shared by every field |
+| `integration/Bodies` | Module aliases of the Common interfaces, and the integrator's scratch memory |
+| `integration/Rk4` | The RK4 integrator |
+| `kinematics/ProperTime` | Lorentz factors and clocks |
+| `utils/RelativityUtils` | Standalone Lorentz transformation helpers |
