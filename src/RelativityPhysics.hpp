@@ -5,7 +5,6 @@
 #include <interfaces/IPhysicsEngine.hpp>
 #include <memory>
 #include <string>
-#include <vector>
 #include "components/RelativisticState.hpp"
 #include "integration/Bodies.hpp"
 #include "types/types.hpp"
@@ -33,16 +32,6 @@ namespace physics {
             common::WorldState publish() override;
 
             [[nodiscard]] std::string getName() const override { return "RelativityPhysics"; }
-
-            [[nodiscard]] const std::vector<double>& lorentzFactors() const noexcept
-            {
-                return this->_relativisticState.lorentzFactors;
-            }
-
-            [[nodiscard]] const std::vector<double>& properTimes() const noexcept
-            {
-                return this->_relativisticState.properTimes;
-            }
 
         private:
             [[nodiscard]] static common::integration::TimeStep _timeStepOf(const integration::IIntegrator& integrator);

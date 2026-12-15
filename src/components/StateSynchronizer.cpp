@@ -1,6 +1,7 @@
 #include "components/StateSynchronizer.hpp"
 
 #include <algorithm>
+#include <components/clockDelay.hpp>
 #include <cstddef>
 #include <iterator>
 #include <unordered_map>
@@ -9,11 +10,11 @@
 #include <vector>
 
 namespace {
+    using common::components::ClockDelay;
     using common::math::Vector3;
-    using ProperTimesByEntity = std::unordered_map<std::size_t, double>;
+    using ClockDelaysByEntity = std::unordered_map<std::size_t, ClockDelay>;
 
     constexpr double DEFAULT_SOFTENING_LENGTH = 1e-6;
-    constexpr double INITIAL_PROPER_TIME = 0.0;
 
     [[nodiscard]] std::size_t bodyCountOf(const common::SpecificDataPhysics& world)
     {
@@ -49,27 +50,27 @@ namespace {
                        common::mass::toKilograms);
     }
 
-    [[nodiscard]] ProperTimesByEntity properTimesByEntity(const physics::RelativisticState& state)
+    [[nodiscard]] ClockDelaysByEntity clockDelaysByEntity(const physics::RelativisticState& state)
     {
-        ProperTimesByEntity properTimes;
+        ClockDelaysByEntity clockDelays;
 
-        properTimes.reserve(state.size());
+        clockDelays.reserve(state.size());
         for (std::size_t body = 0; body < state.size(); body += 1)
-            properTimes.emplace(state.entitiesId[body], state.properTimes[body]);
-        return properTimes;
+            clockDelays.emplace(state.entitiesId[body], state.clockDelays[body]);
+        return clockDelays;
     }
 
-    [[nodiscard]] double properTimeOf(const ProperTimesByEntity& properTimes, std::size_t entityId)
+    [[nodiscard]] ClockDelay clockDelayOf(const ClockDelaysByEntity& clockDelays, std::size_t entityId)
     {
-        const auto found = properTimes.find(entityId);
+        const auto found = clockDelays.find(entityId);
 
-        return found == properTimes.end() ? INITIAL_PROPER_TIME : found->second;
+        return found == clockDelays.end() ? ClockDelay{} : found->second;
     }
 
-    void restoreProperTimes(const ProperTimesByEntity& previous, physics::RelativisticState& state)
+    void restoreClockDelays(const ClockDelaysByEntity& previous, physics::RelativisticState& state)
     {
-        std::ranges::transform(state.entitiesId, state.properTimes.begin(),
-                               [&previous](std::size_t entityId) { return properTimeOf(previous, entityId); });
+        std::ranges::transform(state.entitiesId, state.clockDelays.begin(),
+                               [&previous](std::size_t entityId) { return clockDelayOf(previous, entityId); });
     }
 
     [[nodiscard]] double softeningLengthOf(const common::SpecificDataPhysics& world)
@@ -80,14 +81,14 @@ namespace {
 
 void physics::synchronization::syncIn(const common::SpecificDataPhysics& world, RelativisticState& state)
 {
-    const ProperTimesByEntity previous = properTimesByEntity(state);
+    const ClockDelaysByEntity previous = clockDelaysByEntity(state);
 
     state.resize(bodyCountOf(world));
     std::copy_n(world.entitiesId.begin(), state.size(), state.entitiesId.begin());
     readMasses(world, state);
     readVectors(world.positions, state.positions);
     readVectors(world.velocities, state.velocities);
-    restoreProperTimes(previous, state);
+    restoreClockDelays(previous, state);
     state.softeningLength = softeningLengthOf(world);
 }
 
