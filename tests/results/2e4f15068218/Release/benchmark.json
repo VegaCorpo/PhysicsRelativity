@@ -1,0 +1,147 @@
+{
+ "dt": 7200.0,
+ "engine": "RelativityPhysics",
+ "config": {
+  "dt": 7200.0,
+  "seed": 42,
+  "body_counts": [
+   10,
+   100,
+   1000,
+   10000,
+   50000
+  ],
+  "frames": 30,
+  "frames_override": {
+   "10000": 20,
+   "50000": 6
+  },
+  "warmup": 3,
+  "repeats": 3,
+  "regression_threshold_pct": 10.0,
+  "improvement_threshold_pct": 10.0,
+  "min_ms_for_verdict": 0.05
+ },
+ "results": [
+  {
+   "bodies": 10,
+   "frames": 30,
+   "warmup": 3,
+   "repeats": 3,
+   "update_ms": {
+    "median": 0.027633,
+    "mean": 0.02407427777777778,
+    "min": 0.012383,
+    "max": 0.056668,
+    "p95": 0.032201,
+    "stdev": 0.00970542869970522,
+    "samples": 90
+   },
+   "frame_ms": {
+    "median": 0.0279685,
+    "mean": 0.02435928888888889,
+    "min": 0.012514,
+    "max": 0.05798,
+    "p95": 0.033074,
+    "stdev": 0.009849258914303535,
+    "samples": 90
+   },
+   "init_ms": {
+    "median": 0.001653,
+    "mean": 0.004682,
+    "min": 0.000441,
+    "max": 0.011952,
+    "p95": 0.011952,
+    "stdev": 0.0051644238788077805,
+    "samples": 3
+   },
+   "per_repeat_median_update_ms": [
+    0.027763,
+    0.03155,
+    0.012444
+   ],
+   "non_finite": 0,
+   "pair_interactions_per_s": 3618861.5061701587
+  },
+  {
+   "bodies": 100,
+   "frames": 30,
+   "warmup": 3,
+   "repeats": 3,
+   "update_ms": {
+    "median": 1.2615669999999999,
+    "mean": 1.2736319555555555,
+    "min": 1.24222,
+    "max": 2.305549,
+    "p95": 1.280353,
+    "stdev": 0.10983373371721775,
+    "samples": 90
+   },
+   "frame_ms": {
+    "median": 1.262313,
+    "mean": 1.2744011555555557,
+    "min": 1.243432,
+    "max": 2.307152,
+    "p95": 1.281456,
+    "stdev": 0.10992215394742984,
+    "samples": 90
+   },
+   "init_ms": {
+    "median": 0.002765,
+    "mean": 0.0035466666666666667,
+    "min": 0.002485,
+    "max": 0.00539,
+    "p95": 0.00539,
+    "stdev": 0.0013084363016805805,
+    "samples": 3
+   },
+   "per_repeat_median_update_ms": [
+    1.2626295,
+    1.257765,
+    1.265264
+   ],
+   "non_finite": 0,
+   "pair_interactions_per_s": 7926649.952004136
+  },
+  {
+   "bodies": 1000,
+   "frames": 30,
+   "warmup": 3,
+   "repeats": 3,
+   "update_ms": {
+    "median": 127.91901,
+    "mean": 128.74698806666666,
+    "min": 126.645334,
+    "max": 134.025949,
+    "p95": 131.551415,
+    "stdev": 1.6256848786581386,
+    "samples": 90
+   },
+   "frame_ms": {
+    "median": 127.930542,
+    "mean": 128.7591667,
+    "min": 126.652798,
+    "max": 134.03675,
+    "p95": 131.566104,
+    "stdev": 1.6269679777294705,
+    "samples": 90
+   },
+   "init_ms": {
+    "median": 0.027352,
+    "mean": 0.03830633333333333,
+    "min": 0.025228,
+    "max": 0.062339,
+    "p95": 0.062339,
+    "stdev": 0.017015770025348705,
+    "samples": 3
+   },
+   "per_repeat_median_update_ms": [
+    127.35005,
+    127.9861655,
+    130.01675649999999
+   ],
+   "non_finite": 0,
+   "pair_interactions_per_s": 7817446.367041145
+  }
+ ]
+}

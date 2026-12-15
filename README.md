@@ -1,63 +1,55 @@
 # PhysicsRelativity
 
-The module uses kilometres and seconds. The speed of light is
-`common::constants::SPEED_OF_LIGHT` (`299792.458 km/s`, `Common/utils/physicalConstants.hpp`). The functions in
-`src/utils/RelativityUtils.hpp` provide checked inertial-frame transformations.
+Relativistic gravity module of [OrbitalEngine](https://github.com/VegaCorpo/OrbitalEngine), built as a plugin
+(`liborbital_physics_relativity.so`) that the Core loads at runtime.
 
-## Architecture
+It moves bodies under Newtonian gravity **plus the first relativistic corrections** of general relativity, and keeps
+a clock for every body that runs slower the faster the body moves. Like the
+[Physics](https://github.com/VegaCorpo/Physics) module, it talks to the engine only through the
+`common::IPhysicsEngine` interface from [Common](https://github.com/VegaCorpo/Common), so the two modules are
+interchangeable.
 
-`RelativityPhysics` implements `common::IPhysicsEngine` and only orchestrates. Its acceleration field and its
-integrator are injected by `get_engine()` (`src/PhysicsAPI.cpp`) through the generic interfaces of
-`Common/integration`, specialised for this module in `src/integration/Bodies.hpp`.
+## Features
 
-| Unit | Responsibility |
-|---|---|
-| `components/RelativisticState` | bodies of the current update: masses (kg), positions, velocities, accelerations, Lorentz factors, proper times |
-| `components/StateSynchronizer` | copy between `common::SpecificDataPhysics` and the state; proper times survive by entity id |
-| `forces/NewtonianField` | Newtonian N-body accelerations, O(N²), softened by `epsilon` (1e-6 km when the scene gives 0) |
-| `integration/Rk4` | classical fourth-order Runge-Kutta on `a(x, v)`; its scratch memory comes with `Bodies` |
-| `kinematics/ProperTime` | Lorentz factors and `τ += dt / γ` for every sub-step |
+- **Relativistic gravity**: Newtonian gravity plus the first corrections of general relativity.
+- **Body clocks**: every body carries its own clock, slowed down by its speed.
+- **Lorentz transformation helpers** in `src/utils/RelativityUtils.hpp`.
+- **Rotation** of each body around its own axis.
 
-Every update is split by `common::integration::TimeStep` into sub-steps of at most 7200 s per force evaluation
-(28800 s for RK4). The module always integrates with RK4: `SpecificDataPhysics::integrator` selects between
-Verlet and PEFRL, which assume a velocity-independent field and are not valid for the post-Newtonian field.
+## Physics or PhysicsRelativity?
 
-## Lorentz transformations
+| | Physics | PhysicsRelativity |
+|---|---|---|
+| Gravity | Newton | Newton + first relativistic corrections |
+| Best for | Large scenes, from a few bodies to tens of thousands | Small scenes where relativistic effects matter |
+| Speed | Multithreaded, vectorized, tree-based approximation | Single thread, exact sum over every pair of bodies |
+| Integrator | Chosen by the scene | Always the same one, whatever the scene asks |
+| Contact detection | Yes | No |
+| Body clocks | No | Yes |
 
-`transformToMovingFrame(event, frameVelocity)` expresses an event in a frame
-moving at `frameVelocity` relative to the original frame. The event origins
-coincide at `t = 0`. The boost accepts any subluminal 3D velocity:
+## Quick start
 
-```cpp
-using namespace physics::utils;
-
-SpacetimeEvent event{10.0, 1000.0, 0.0, 0.0};
-RelativeVelocity boost{0.5 * common::constants::SPEED_OF_LIGHT, 0.0, 0.0};
-auto inMovingFrame = transformToMovingFrame(event, boost);
-if (inMovingFrame) {
-    auto backInOriginalFrame = transformFromMovingFrame(*inMovingFrame, boost);
-}
-```
-
-Invalid or non-finite inputs return `std::unexpected` with a
-`LorentzTransformError`. `rotateSpatially` applies a proper spatial rotation
-while leaving time unchanged. `transformBetweenFrames` applies two frame
-transformations successively. The interval uses the `(+---)` convention:
-
-```cpp
-const double invariant = minkowskiIntervalSquared(event.time, event.x, event.y, event.z);
-```
-
-`transformVelocityToMovingFrame` implements relativistic velocity composition
-in 3D; inputs must both be subluminal. For collinear velocities it reduces to
-the usual `(u - v) / (1 - uv/c²)` law.
-
-## Unit tests
-
-The white-box unit tests follow the structure of `Physics/tests/unit`:
+Requires Linux x86-64 with AVX2, CMake ≥ 3.14 and a C++23 compiler. Dependencies (Common, Eigen, EnTT, Boost,
+oneTBB) are fetched by CPM.
 
 ```sh
-cmake -S PhysicsRelativity/tests/unit -B build/physics-relativity-unit
-cmake --build build/physics-relativity-unit -j
-ctest --test-dir build/physics-relativity-unit --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
 ```
+
+From the OrbitalEngine repository, `just release` builds every module and copies this plugin to `plugins/Physics/`.
+The Core loads the physics plugin from `plugins/Physics/liborbital_physics.so`: to run a scene with this module,
+put `liborbital_physics_relativity.so` in its place.
+
+## Documentation
+
+| Page | What you will find |
+|---|---|
+| [Using the module](docs/usage.md) | Loading it, scene settings, what an update does, units and limits |
+| [Architecture](docs/architecture.md) | The classes, who owns what, and how data flows to and from the Core |
+| [Extending the module](docs/extending.md) | Adding a force or an integrator without touching the existing code |
+| [Testing](docs/testing.md) | Unit tests and black-box validation |
+| [Performance](docs/performance.md) | Measured speed, version after version |
+| [Accuracy](docs/accuracy.md) | Measured errors, and the checks expected to fail |
+| [History](docs/history.md) | How the module evolved, step by step |
+| [Changelog](CHANGELOG.md) | Changes of every version |
