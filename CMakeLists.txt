@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.14)
 
-project(orbital_physics_relativity VERSION 0.1.1 LANGUAGES CXX)
+project(orbital_physics_relativity VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
@@ -54,7 +54,7 @@ add_library(orbital_physics_relativity SHARED
     src/forces/PostNewtonianField.cpp
     src/forces/Separation.cpp
     src/integration/Rk4.cpp
-    src/kinematics/ProperTime.cpp
+    src/kinematics/ClockDelay.cpp
     src/utils/RelativityUtils.cpp
 )
 
