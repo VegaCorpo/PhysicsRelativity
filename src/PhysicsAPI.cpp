@@ -3,7 +3,7 @@
 #include <utility>
 #include "forces/NewtonianField.hpp"
 #include "forces/PostNewtonianField.hpp"
-#include "integration/Rk4.hpp"
+#include "integration/AdaptiveIntegrator.hpp"
 #include "RelativityPhysics.hpp"
 
 extern "C" {
@@ -13,7 +13,7 @@ extern "C" {
 
         return std::make_unique<physics::RelativityPhysics>(
             std::make_unique<physics::forces::PostNewtonianField>(std::move(newtonianField)),
-            std::make_unique<physics::integration::Rk4>());
+            std::make_unique<physics::integration::AdaptiveIntegrator>());
     }
 
     common::ModuleInfo get_module_info()
