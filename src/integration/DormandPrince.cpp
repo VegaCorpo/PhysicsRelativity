@@ -2,15 +2,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
+#include <numeric>
 #include <span>
 #include <utils/vector3.hpp>
+#include <vector>
 
 namespace {
+    using common::math::Vector3;
     using physics::integration::Bodies;
     using physics::integration::BodyDerivative;
     using physics::integration::IntegrationWorkspace;
     using namespace physics::integration::dormand_prince;
+
+    constexpr double SPEED_ROUNDING_MARGIN = 1e-6;
 
     void saveInitialState(const Bodies& bodies)
     {
@@ -56,29 +62,53 @@ namespace {
         return std::sqrt(common::math::squaredNorm(vector));
     }
 
-    [[nodiscard]] double computeRelativeError(const Bodies& bodies, std::size_t body, double duration)
+    [[nodiscard]] Vector3 computeBarycenterVelocity(const Bodies& bodies)
+    {
+        const std::vector<double>& masses = bodies.state.masses;
+        const double totalMass = std::reduce(masses.begin(), masses.end());
+        const Vector3 momentum =
+            std::transform_reduce(masses.begin(), masses.end(), bodies.workspace.initialVelocities.begin(), Vector3{},
+                                  std::plus{}, [](double mass, const Vector3& velocity) { return velocity * mass; });
+
+        return totalMass > 0.0 ? momentum / totalMass : Vector3{};
+    }
+
+    [[nodiscard]] double computeSpeedScale(const Vector3& velocity, const Vector3& barycenterVelocity)
+    {
+        return computeNorm(velocity - barycenterVelocity) + computeNorm(velocity) * SPEED_ROUNDING_MARGIN;
+    }
+
+    [[nodiscard]] double computeSpeedError(const Bodies& bodies, std::size_t body, double duration)
     {
         const BodyDerivative accurate = combineStages(bodies.workspace, FIFTH_ORDER_SOLUTION, body);
         const BodyDerivative rough = combineStages(bodies.workspace, FOURTH_ORDER_SOLUTION, body);
-        const double averageSpeedError = computeNorm(accurate.velocity - rough.velocity);
-        const double finalSpeedError = computeNorm(accurate.acceleration - rough.acceleration) * duration;
-        const double speed =
-            computeNorm(bodies.workspace.initialVelocities[body]) + computeNorm(bodies.state.velocities[body]);
 
-        if (speed == 0.0)
+        return std::max(computeNorm(accurate.velocity - rough.velocity),
+                        computeNorm(accurate.acceleration - rough.acceleration) * duration);
+    }
+
+    [[nodiscard]] double computeRelativeError(double speedError, double speedScale)
+    {
+        if (speedScale == 0.0)
             return 0.0;
 
-        const double relativeError = std::max(averageSpeedError, finalSpeedError) / speed;
+        const double relativeError = speedError / speedScale;
 
         return std::isfinite(relativeError) ? relativeError : std::numeric_limits<double>::infinity();
     }
 
     [[nodiscard]] double findLargestRelativeError(const Bodies& bodies, double duration)
     {
+        const Vector3 barycenterVelocity = computeBarycenterVelocity(bodies);
         double largestError = 0.0;
 
-        for (std::size_t body = 0; body < bodies.state.size(); body += 1)
-            largestError = std::max(largestError, computeRelativeError(bodies, body, duration));
+        for (std::size_t body = 0; body < bodies.state.size(); body += 1) {
+            const double speedScale = computeSpeedScale(bodies.workspace.initialVelocities[body], barycenterVelocity) +
+                computeSpeedScale(bodies.state.velocities[body], barycenterVelocity);
+
+            largestError =
+                std::max(largestError, computeRelativeError(computeSpeedError(bodies, body, duration), speedScale));
+        }
         return largestError;
     }
 } // namespace

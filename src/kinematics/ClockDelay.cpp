@@ -13,13 +13,15 @@ namespace {
 
     constexpr double SQUARED_SPEED_OF_LIGHT = common::constants::SPEED_OF_LIGHT * common::constants::SPEED_OF_LIGHT;
     constexpr double POTENTIAL_COEFFICIENT = 2.0;
+    constexpr double STOPPED_CLOCK_LOSS = 1.0;
 
     [[nodiscard]] double squaredClockRateLossOf(const physics::RelativisticState& state, std::size_t body)
     {
         const double potential = physics::forces::gravitationalPotentialAt(state, body);
         const double squaredSpeed = common::math::squaredNorm(state.velocities[body]);
 
-        return (squaredSpeed + POTENTIAL_COEFFICIENT * potential) / SQUARED_SPEED_OF_LIGHT;
+        return std::min((squaredSpeed + POTENTIAL_COEFFICIENT * potential) / SQUARED_SPEED_OF_LIGHT,
+                        STOPPED_CLOCK_LOSS);
     }
 
     [[nodiscard]] double clockDelayRateFrom(double squaredClockRateLoss)
