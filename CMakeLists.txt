@@ -53,7 +53,10 @@ add_library(orbital_physics_relativity SHARED
     src/forces/NewtonianField.cpp
     src/forces/PostNewtonianField.cpp
     src/forces/Separation.cpp
+    src/integration/AdaptiveIntegrator.cpp
+    src/integration/DormandPrince.cpp
     src/integration/Rk4.cpp
+    src/integration/StepController.cpp
     src/kinematics/ClockDelay.cpp
     src/utils/RelativityUtils.cpp
 )
