@@ -58,7 +58,6 @@ add_library(orbital_physics_relativity SHARED
     src/integration/Rk4.cpp
     src/integration/StepController.cpp
     src/kinematics/ClockDelay.cpp
-    src/utils/RelativityUtils.cpp
 )
 
 if(WIN32)
