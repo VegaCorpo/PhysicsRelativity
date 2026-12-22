@@ -5,13 +5,29 @@ Notable changes of the PhysicsRelativity module, version by version. The format 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version is the one declared in `project()` in
 `CMakeLists.txt`.
 
-Every pull request that raises the version moves the `Unreleased` entries under a new version heading. Work done
-before the first numbered version is told in the [history](docs/history.md).
+Every pull request that raises the version moves the `Unreleased` entries under a new version heading.
 
 ## [Unreleased]
 
 ### Added
 
+- An integrator that adapts the length of its steps to the motion, for close passages and very elongated orbits.
+
+### Changed
+
+- The engine uses this adaptive integrator instead of RK4. Orbits are more accurate, but scenes where bodies pass
+  close to each other take longer to compute.
+
+### Removed
+
+- The usage, testing and history pages of the documentation.
+
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- The delay of every body's clock is published in `common::WorldState::clockDelays`. Requires Common 0.6.0.
+- Unit tests for the clocks and for the whole engine.
 - Bodies now move: relativistic gravity, made of Newtonian gravity plus the first corrections of general
   relativity, integrated with RK4 (#9).
 - Lorentz transformations in any direction, spatial rotations, frame chaining and relativistic velocity
@@ -24,6 +40,15 @@ before the first numbered version is told in the [history](docs/history.md).
 - The engine receives its acceleration field and integrator from `get_engine()` instead of creating them, through
   the interfaces shared with Physics in Common (#9).
 - Pull requests must raise the module version (#10).
+- Bodies are loaded when the Core sends them, no longer at the start of every update.
+
+### Fixed
+
+- Clocks are now slowed down by gravity, not only by speed. On a circular orbit, two thirds of the delay were missing.
+
+### Removed
+
+- `RelativityPhysics::properTimes()` and `lorentzFactors()`, replaced by the published delays.
 
 ## [0.1.0] - 2026-11-04
 

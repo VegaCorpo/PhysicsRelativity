@@ -4,7 +4,7 @@ Relativistic gravity module of [OrbitalEngine](https://github.com/VegaCorpo/Orbi
 (`liborbital_physics_relativity.so`) that the Core loads at runtime.
 
 It moves bodies under Newtonian gravity **plus the first relativistic corrections** of general relativity, and keeps
-a clock for every body that runs slower the faster the body moves. Like the
+a clock for every body that runs slower the faster the body moves and the deeper it sits in gravity. Like the
 [Physics](https://github.com/VegaCorpo/Physics) module, it talks to the engine only through the
 `common::IPhysicsEngine` interface from [Common](https://github.com/VegaCorpo/Common), so the two modules are
 interchangeable.
@@ -12,7 +12,8 @@ interchangeable.
 ## Features
 
 - **Relativistic gravity**: Newtonian gravity plus the first corrections of general relativity.
-- **Body clocks**: every body carries its own clock, slowed down by its speed.
+- **Body clocks**: every body carries its own clock, slowed down by its speed and by the gravity of the other
+  bodies. Its delay is published to the rest of the engine.
 - **Lorentz transformation helpers** in `src/utils/RelativityUtils.hpp`.
 - **Rotation** of each body around its own axis.
 
@@ -45,11 +46,8 @@ put `liborbital_physics_relativity.so` in its place.
 
 | Page | What you will find |
 |---|---|
-| [Using the module](docs/usage.md) | Loading it, scene settings, what an update does, units and limits |
 | [Architecture](docs/architecture.md) | The classes, who owns what, and how data flows to and from the Core |
 | [Extending the module](docs/extending.md) | Adding a force or an integrator without touching the existing code |
-| [Testing](docs/testing.md) | Unit tests and black-box validation |
 | [Performance](docs/performance.md) | Measured speed, version after version |
 | [Accuracy](docs/accuracy.md) | Measured errors, and the checks expected to fail |
-| [History](docs/history.md) | How the module evolved, step by step |
 | [Changelog](CHANGELOG.md) | Changes of every version |

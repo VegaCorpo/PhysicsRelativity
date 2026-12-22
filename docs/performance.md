@@ -36,6 +36,43 @@ CPU governor, and commit the new folder of `tests/results/` with it.
 
 ## History
 
+### 2026-12-22: adaptive integrator
+
+**Version**: unreleased, the version that replaces RK4 with the adaptive integrator. **Machine**: AMD Ryzen 7 PRO
+8840HS, GCC 16.2.1, Release, governor `powersave`. **Setup**: the module's sources driven directly, without
+physics-qa, with only the integrator changing. Times are the median of 15 runs, except for 1,000 bodies.
+
+Computing the forces takes most of the time. The number of force evaluations does not depend on the machine, so it is
+the fairest comparison.
+
+**Small scenes, whole simulation, updates of one day**
+
+| Scene | Force evaluations, RK4 | Force evaluations, adaptive | Time, RK4 | Time, adaptive | Slowdown |
+|---|---:|---:|---:|---:|---:|
+| Star around Sgr A*, 100 AU, 5 orbits | 11,505 | 16,005 | 1.00 ms | 1.42 ms | × 1.4 |
+| Star around Sgr A*, 200 AU, 3 orbits | 25,517 | 33,790 | 2.28 ms | 3.02 ms | × 1.3 |
+| S2 around Sgr A*, 2 orbits | 199,223 | 257,818 | 17.8 ms | 23.4 ms | × 1.3 |
+| Mercury around the Sun, 20 orbits | 29,886 | 38,676 | 2.68 ms | 3.46 ms | × 1.3 |
+| Sun, Earth and Moon, 1 year | 6,205 | 8,030 | 1.12 ms | 1.55 ms | × 1.4 |
+| Same scene with a satellite in low Earth orbit, 10 days | 130 | 68,142 | 0.04 ms | 23.2 ms | RK4 result unusable |
+
+On the first five scenes, 30 to 40 % more computation makes positions 18 to 700,000 times more accurate: see
+[Accuracy](accuracy.md#rk4-and-the-adaptive-integrator). On the last one, RK4 is fast because it steps over whole
+orbits of the satellite, which it throws out of its orbit.
+
+**Random clusters, one update of 2 hours**
+
+| Bodies | RK4 | Adaptive, median | Adaptive, slowest update |
+|---:|---:|---:|---:|
+| 100 | 1.05 ms | 1.64 ms (average) | not measured |
+| 1,000 | 103 ms | 590 ms | 24.6 s |
+
+The figures for 1,000 bodies come from a single run of 20 updates. All bodies share the same steps, so two bodies
+passing very close to each other slow down the whole scene: that is the slowest update. With 10,000 bodies, two
+updates had not finished after 6 minutes, against about 30 seconds with RK4. **This module is meant for small scenes**;
+use Physics for large ones.
+
+
 ### 2026-12-14: first relativistic motion
 
 **Version**: `2e4f150`, version 0.1.0 plus the unreleased changes of the [changelog](../CHANGELOG.md), the first

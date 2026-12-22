@@ -3,9 +3,11 @@
 How close the module's results are to the expected motion, and which checks it is known to fail. How fast the
 module runs is in [Performance](performance.md).
 
-Every number on this page comes from commit `2e4f150` (2026-12-14), the first version where bodies move, checked
-with [physics-qa](https://github.com/VegaCorpo/Physics/tree/main/tests), the validation tool of the Physics module.
-The simulation code has not changed since.
+Unless stated otherwise, the numbers on this page come from commit `2e4f150` (2026-12-14), the first version where
+bodies move, checked with [physics-qa](https://github.com/VegaCorpo/Physics/tree/main/tests), the validation tool of
+the Physics module. **The engine used RK4 at that time.** It now uses an adaptive integrator:
+[RK4 and the adaptive integrator](#rk4-and-the-adaptive-integrator) compares the two, and the other sections have not
+been measured again yet.
 
 ## How to read the numbers
 
@@ -18,6 +20,35 @@ The simulation code has not changed since.
 - On the orbit of `convergence_order`, the gap stays the same when the steps get shorter: there, the relativistic
   correction is far larger than the numerical error, which would shrink with the steps.
 - Unless stated otherwise, the checks send updates of 2 hours.
+
+## RK4 and the adaptive integrator
+
+The engine first used RK4, which cuts time into equal steps. It now uses an adaptive integrator, which shortens its
+steps when bodies pass close to each other. Same engine, same relativistic gravity, same scenes: only the integrator
+changes.
+
+| Scene | Position error, RK4 | Position error, adaptive | Clock error, RK4 | Clock error, adaptive |
+|---|---:|---:|---:|---:|
+| Star around Sgr A*, 100 AU, eccentricity 0.9, 5 orbits | 2.9e-1 | 4.1e-7 | 1.8e-3 | 1.4e-7 |
+| Star around Sgr A*, 200 AU, eccentricity 0.9, 3 orbits | 1.6e-4 | 2.4e-7 | 1.2e-6 | 1.8e-9 |
+| S2 around Sgr A*, 2 orbits | 5.5e-10 | 6.5e-12 | 8.9e-12 | 1.4e-13 |
+| Mercury around the Sun, 20 orbits | 2.5e-6 | 1.4e-7 | 1.2e-8 | 5.9e-10 |
+| Sun, Earth and Moon, 1 year | 3.1e-7 | 1.7e-8 | 3.1e-8 | 3.0e-9 |
+| Same scene with a satellite in low Earth orbit, 10 days | thrown out of orbit | 6.7e-8 | 2.6e-1 | 4.8e-3 |
+
+Each figure is the largest error among the bodies of the scene. Position errors are divided by the size of the main
+orbit, which is the distance from the Earth to the Sun in the last two scenes. Clock errors are divided by the delay
+of the clock.
+
+On `timestep_satellite`, the longest check of physics-qa, the Moon ends 1.5 % of its orbit radius away after 20 years,
+instead of 17 % with RK4.
+
+Clocks are still updated once per 12-hour step, which is longer than a whole low orbit: this explains the clock error
+of the last scene.
+
+**How it was measured**: on 2026-12-22, on the version that introduces the adaptive integrator, with updates of one
+day. The reference is the adaptive integrator itself with a tolerance 10,000 times stricter and updates of 5 seconds
+to 30 minutes. What this accuracy costs is in [Performance](performance.md).
 
 ## Unit tests
 
