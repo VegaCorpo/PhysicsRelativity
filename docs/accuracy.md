@@ -52,11 +52,14 @@ to 30 minutes. What this accuracy costs is in [Performance](performance.md).
 
 ## Unit tests
 
-The unit tests compare the relativistic correction with results known exactly:
+The unit tests compare the module with known results:
 
-- a light body around a heavy one receives the correction predicted by general relativity, within one part in a
-  million;
-- in a pair of equal masses, the two bodies receive opposite corrections, within one part in a billion.
+- two bodies of different masses receive the published relativistic correction, within 1e-12;
+- the orbit of the star S2 around Sgr A* rotates by the angle predicted by general relativity, and its clock falls
+  behind by the predicted delay, both within 0.2 %, which covers the smaller relativistic terms left out on purpose;
+- the clock of a GPS satellite gains 38.5 microseconds per day on a clock on the ground, within 0.1 microsecond;
+- a body on a very elongated Newtonian orbit (eccentricity 0.9) comes back to its starting point within 1e-5 of the
+  size of the orbit.
 
 ## Orbits
 

@@ -1,95 +1,60 @@
 #include "forces/PostNewtonianField.hpp"
 
 #include <cmath>
-#include <cstddef>
 #include <gtest/gtest.h>
 #include <memory>
 #include <utils/physicalConstants.hpp>
 #include <utils/vector3.hpp>
-#include "components/RelativisticState.hpp"
 #include "forces/NewtonianField.hpp"
 
 namespace {
-    using common::math::dot;
-    using common::math::squaredNorm;
+    using common::constants::SPEED_OF_LIGHT;
     using common::math::Vector3;
 
-    constexpr double SOLAR_MASS = 1.989e30;
-    constexpr double TEST_PARTICLE_MASS = 1.0;
-    constexpr double RELATIVE_TOLERANCE = 1e-6;
-    constexpr double SYMMETRY_TOLERANCE = 1e-9;
-    constexpr double INVERSE_SQUARED_SPEED_OF_LIGHT =
-        1.0 / (common::constants::SPEED_OF_LIGHT * common::constants::SPEED_OF_LIGHT);
-    constexpr double SCHWARZSCHILD_POTENTIAL_COEFFICIENT = 4.0;
-    constexpr double SCHWARZSCHILD_VELOCITY_COEFFICIENT = 4.0;
-    constexpr Vector3 ORBITER_POSITION{5.0e7, 1.0e7, 0.0};
-    constexpr Vector3 ORBITER_VELOCITY{10.0, 45.0, 3.0};
+    constexpr double FIRST_MASS = 2.0e30;
+    constexpr double SECOND_MASS = 1.0e30;
+    constexpr double TOTAL_MASS = FIRST_MASS + SECOND_MASS;
+    constexpr Vector3 SEPARATION{800.0, 600.0, 0.0};
+    constexpr Vector3 RELATIVE_VELOCITY{3000.0, 9000.0, 2000.0};
 
-    physics::RelativisticState twoBodyState(double firstMass, double secondMass)
+    Vector3 computeRelativeAcceleration(physics::integration::IAccelerationField& field)
     {
-        physics::RelativisticState state;
+        physics::RelativisticState binary;
 
-        state.resize(2);
-        state.masses = {firstMass, secondMass};
-        return state;
+        binary.resize(2);
+        binary.masses = {FIRST_MASS, SECOND_MASS};
+        binary.positions = {SEPARATION, Vector3{}};
+        binary.velocities = {RELATIVE_VELOCITY * (SECOND_MASS / TOTAL_MASS),
+                             RELATIVE_VELOCITY * (-FIRST_MASS / TOTAL_MASS)};
+        field.compute(binary);
+        return binary.accelerations[0] - binary.accelerations[1];
     }
 
-    physics::RelativisticState sunAndOrbiter()
+    Vector3 computePublishedCorrection()
     {
-        physics::RelativisticState state = twoBodyState(SOLAR_MASS, TEST_PARTICLE_MASS);
+        const double massRatio = FIRST_MASS * SECOND_MASS / (TOTAL_MASS * TOTAL_MASS);
+        const double distance = std::sqrt(squaredNorm(SEPARATION));
+        const double potential = common::constants::GRAVITATIONAL_CONSTANT * TOTAL_MASS / distance;
+        const Vector3 direction = SEPARATION / distance;
+        const double radialSpeed = dot(direction, RELATIVE_VELOCITY);
+        const double radialTerm = 2.0 * (2.0 + massRatio) * potential -
+            (1.0 + 3.0 * massRatio) * squaredNorm(RELATIVE_VELOCITY) + 1.5 * massRatio * radialSpeed * radialSpeed;
+        const double velocityTerm = 2.0 * (2.0 - massRatio) * radialSpeed;
 
-        state.positions[1] = ORBITER_POSITION;
-        state.velocities[1] = ORBITER_VELOCITY;
-        return state;
-    }
-
-    Vector3 postNewtonianCorrectionOn(physics::RelativisticState state, std::size_t body)
-    {
-        physics::forces::NewtonianField newtonianField;
-        physics::forces::PostNewtonianField postNewtonianField(std::make_unique<physics::forces::NewtonianField>());
-        physics::RelativisticState newtonianState = state;
-
-        newtonianField.compute(newtonianState);
-        postNewtonianField.compute(state);
-        return state.accelerations[body] - newtonianState.accelerations[body];
-    }
-
-    Vector3 schwarzschildCorrection(const Vector3& position, const Vector3& velocity)
-    {
-        const double gravitationalParameter = common::constants::GRAVITATIONAL_CONSTANT * SOLAR_MASS;
-        const double distance = std::sqrt(squaredNorm(position));
-        const double strength =
-            gravitationalParameter * INVERSE_SQUARED_SPEED_OF_LIGHT / (distance * distance * distance);
-        const double radialFactor =
-            SCHWARZSCHILD_POTENTIAL_COEFFICIENT * gravitationalParameter / distance - squaredNorm(velocity);
-
-        return position * (strength * radialFactor) +
-            velocity * (strength * SCHWARZSCHILD_VELOCITY_COEFFICIENT * dot(position, velocity));
-    }
-
-    void expectRelativelyNear(const Vector3& actual, const Vector3& expected, double tolerance)
-    {
-        const double scale = std::sqrt(squaredNorm(expected));
-
-        EXPECT_NEAR(actual.x, expected.x, scale * tolerance);
-        EXPECT_NEAR(actual.y, expected.y, scale * tolerance);
-        EXPECT_NEAR(actual.z, expected.z, scale * tolerance);
+        return (direction * radialTerm + RELATIVE_VELOCITY * velocityTerm) *
+            (potential / (distance * SPEED_OF_LIGHT * SPEED_OF_LIGHT));
     }
 } // namespace
 
-TEST(PostNewtonianField, TestParticleMatchesSchwarzschildHarmonicLimit)
+TEST(PostNewtonianField, MatchesThePublishedTwoBodyEquation)
 {
-    const Vector3 correction = postNewtonianCorrectionOn(sunAndOrbiter(), 1);
+    constexpr double ROUNDING_TOLERANCE = 1e-12;
+    physics::forces::NewtonianField newtonianField;
+    physics::forces::PostNewtonianField postNewtonianField(std::make_unique<physics::forces::NewtonianField>());
+    const Vector3 expected = computePublishedCorrection();
 
-    expectRelativelyNear(correction, schwarzschildCorrection(ORBITER_POSITION, ORBITER_VELOCITY), RELATIVE_TOLERANCE);
-}
+    const Vector3 correction =
+        computeRelativeAcceleration(postNewtonianField) - computeRelativeAcceleration(newtonianField);
 
-TEST(PostNewtonianField, SymmetricEqualMassBinaryReceivesOppositeCorrections)
-{
-    physics::RelativisticState state = twoBodyState(SOLAR_MASS, SOLAR_MASS);
-
-    state.positions = {ORBITER_POSITION, ORBITER_POSITION * -1.0};
-    state.velocities = {ORBITER_VELOCITY, ORBITER_VELOCITY * -1.0};
-    expectRelativelyNear(postNewtonianCorrectionOn(state, 0), postNewtonianCorrectionOn(state, 1) * -1.0,
-                         SYMMETRY_TOLERANCE);
+    EXPECT_LT(std::sqrt(squaredNorm(correction - expected) / squaredNorm(expected)), ROUNDING_TOLERANCE);
 }

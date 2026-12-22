@@ -204,4 +204,3 @@ The Core calls `syncIn(world)` only when bodies are added or removed, after read
 | `integration/StepController` | Accepts or rejects a step and chooses the length of the next one |
 | `integration/Rk4` | Fixed-step RK4 integrator, not used by the engine |
 | `kinematics/ClockDelay` | How fast each clock falls behind, and its accumulated delay |
-| `utils/RelativityUtils` | Standalone Lorentz transformation helpers |
