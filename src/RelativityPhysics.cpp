@@ -49,6 +49,7 @@ void physics::RelativityPhysics::syncIn(common::SpecificDataPhysics world)
     this->_worldState = std::move(world);
     synchronization::syncIn(this->_worldState, this->_relativisticState);
     kinematics::refreshClockDelayRates(this->_relativisticState);
+    this->_workspace.preferredDuration = 0.0;
 }
 
 common::WorldState physics::RelativityPhysics::publish()

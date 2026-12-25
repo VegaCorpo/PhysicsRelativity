@@ -79,12 +79,9 @@ classDiagram
         <<interface>>
         compute(state)
     }
-    class RelativityPhysics {
-        lorentzFactors()
-        properTimes()
-    }
+    class RelativityPhysics
     class RelativisticState
-    class Rk4
+    class AdaptiveIntegrator
     class PostNewtonianField
     class NewtonianField
 
@@ -92,7 +89,7 @@ classDiagram
     RelativityPhysics *-- RelativisticState : owns
     RelativityPhysics *-- IIntegrator : owns, injected
     RelativityPhysics *-- IAccelerationField : owns, injected
-    IIntegrator <|.. Rk4 : implements
+    IIntegrator <|.. AdaptiveIntegrator : implements
     IIntegrator ..> IAccelerationField : uses
     IAccelerationField <|.. PostNewtonianField : implements
     IAccelerationField <|.. NewtonianField : implements
@@ -109,60 +106,70 @@ auto newtonianField = std::make_unique<physics::forces::NewtonianField>();
 
 return std::make_unique<physics::RelativityPhysics>(
     std::make_unique<physics::forces::PostNewtonianField>(std::move(newtonianField)),
-    std::make_unique<physics::integration::Rk4>());
+    std::make_unique<physics::integration::AdaptiveIntegrator>());
 ```
 
 ## One update, step by step
 
 `update(dt)` advances the simulation by `dt` seconds of simulated time. `TimeStep` cuts this duration into equal steps,
-short enough for RK4 to stay accurate.
+which the integrator is free to divide further.
 
 ```mermaid
 flowchart TD
     start(["update(dt)"])
     split["Cut dt into equal steps<br/>(TimeStep)"]
     valid{"Module running<br/>and dt valid?"}
-    load["Load the bodies<br/>(StateSynchronizer)"]
     left{"Step left?"}
-    clocks["Refresh Lorentz factors,<br/>advance clocks<br/>(ProperTime)"]
-    rk4[["Advance one RK4 step"]]
-    final["Final accelerations<br/>and Lorentz factors"]
+    firstHalf["Advance clock delays<br/>by half a step<br/>(ClockDelay)"]
+    integrate[["Advance the bodies by one step<br/>(AdaptiveIntegrator)"]]
+    secondHalf["Refresh clock rates,<br/>advance clock delays<br/>by half a step<br/>(ClockDelay)"]
+    final["Final accelerations"]
     rotate["Rotate the bodies"]
     save["Write the bodies back<br/>(StateSynchronizer)"]
     stop(["End"])
 
     start --> split --> valid
     valid -- No --> stop
-    valid -- Yes --> load --> left
-    left -- Yes --> clocks --> rk4 --> left
+    valid -- Yes --> left
+    left -- Yes --> firstHalf --> integrate --> secondHalf --> left
     left -- No --> final --> rotate --> save --> stop
 ```
 
 `dt` is valid when it is a finite, strictly positive number that needs at most ten million steps. The module is not
 running between `physicsPause()` and `physicsResume()`.
 
-### One RK4 step
+Clocks use the average of their rates before and after the step. The bodies themselves are loaded by `init(world)` and
+`syncIn(world)`, not by each update.
 
-RK4 evaluates the accelerations four times per step. `Rk4` only knows an `IAccelerationField`: each evaluation is a
-single call to `PostNewtonianField::compute`, which first lets the `NewtonianField` it wraps compute, then adds the
-1PN corrections.
+### One adaptive step
+
+`AdaptiveIntegrator` advances the bodies by the duration it is given, in as many shorter steps as the motion
+requires: long ones when bodies move freely, short ones when they pass close to each other. All bodies share the same
+steps, so they are always at the same instant.
 
 ```mermaid
 flowchart TD
-    start(["Rk4::step"])
-    save["Save positions<br/>and velocities"]
-    newton["Newtonian accelerations<br/>(NewtonianField)"]
-    correction["Add 1PN corrections<br/>(PostNewtonianField)"]
-    accumulate["Add the stage<br/>to the weighted sum"]
-    last{"Fourth stage done?"}
-    move["Move the bodies<br/>to the next stage"]
-    combine["Combine the four stages<br/>into the new state"]
+    start(["AdaptiveIntegrator::step"])
+    remaining{"Time left?"}
+    attempt["Try one step and estimate its error<br/>(DormandPrince)"]
+    accepted{"Error small enough?<br/>(StepController)"}
+    undo["Undo the step<br/>and choose a shorter one"]
+    keep["Keep the step<br/>and choose the next length"]
+    next@{ shape: f-circ }
     stop(["Return"])
 
-    start --> save --> newton --> correction --> accumulate --> last
-    last -- No --> move --> newton
-    last -- Yes --> combine --> stop
+    start --> remaining
+    remaining -- Yes --> attempt --> accepted
+    accepted -- Yes --> keep --> next
+    accepted -- No --> undo --> next
+    next --> remaining
+    remaining -- No --> stop
 ```
+
+The shortest allowed step is always kept, so an update always ends. The error comes from comparing two solutions of
+different accuracy computed from the same force evaluations. The coefficients in `DormandPrinceTableau` are the ones
+published by J. R. Dormand and P. J. Prince in *A family of embedded Runge-Kutta formulae* (1980): they are constants
+of the method, not settings of the module.
 
 ## Data exchanged with the Core
 
@@ -172,11 +179,10 @@ shared with other modules.
 | When | Type | What the module uses |
 |---|---|---|
 | `init(world)`, `syncIn(world)` | `common::SpecificDataPhysics` | Entity ids, masses, positions, velocities, orientations, angular velocities, `epsilon` |
-| `publish()` | `common::WorldState` | Entity ids, positions, velocities, accelerations, orientations |
-| `lorentzFactors()`, `properTimes()` | `std::vector<double>` | One value per body, available on `RelativityPhysics` only |
+| `publish()` | `common::WorldState` | Entity ids, positions, velocities, accelerations, orientations, clock delays |
 
 The Core calls `syncIn(world)` only when bodies are added or removed, after reading the latest state with
-`publish()`. `StateSynchronizer` keeps each body's clock by entity id across these changes.
+`publish()`. `StateSynchronizer` keeps each body's clock delay by entity id across these changes.
 
 ## Source layout
 
@@ -184,13 +190,17 @@ The Core calls `syncIn(world)` only when bodies are added or removed, after read
 |---|---|
 | `PhysicsAPI.cpp` | Plugin entry points: assembles the engine, reports the module name and version |
 | `RelativityPhysics` | Lifecycle, time steps and orchestration of one update |
-| `components/RelativisticState` | The bodies being simulated, with their Lorentz factors and proper times |
+| `components/RelativisticState` | The bodies being simulated, with the delay of their clocks |
 | `components/StateSynchronizer` | Copies data between the Core's world and the state, keeping clocks by entity id |
 | `forces/NewtonianField` | Newtonian accelerations |
 | `forces/PostNewtonianField` | Adds the relativistic corrections to an injected field |
-| `forces/EihTerms`, `forces/GravitationalPotential` | Helpers of `PostNewtonianField` |
+| `forces/EihTerms` | Helpers of `PostNewtonianField` |
+| `forces/GravitationalPotential` | Potential felt by a body, shared by `PostNewtonianField` and the clocks |
 | `forces/Separation` | Distance between two bodies, shared by every field |
 | `integration/Bodies` | Module aliases of the Common interfaces, and the integrator's scratch memory |
-| `integration/Rk4` | The RK4 integrator |
-| `kinematics/ProperTime` | Lorentz factors and clocks |
-| `utils/RelativityUtils` | Standalone Lorentz transformation helpers |
+| `integration/AdaptiveIntegrator` | The integrator used by the engine: chains steps of variable length |
+| `integration/DormandPrince` | One step of the Dormand-Prince method and its estimated error |
+| `integration/DormandPrinceTableau` | Published coefficients of the method |
+| `integration/StepController` | Accepts or rejects a step and chooses the length of the next one |
+| `integration/Rk4` | Fixed-step RK4 integrator, not used by the engine |
+| `kinematics/ClockDelay` | How fast each clock falls behind, and its accumulated delay |

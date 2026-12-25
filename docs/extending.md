@@ -29,7 +29,7 @@ auto postNewtonianField = std::make_unique<physics::forces::PostNewtonianField>(
 
 return std::make_unique<physics::RelativityPhysics>(
     std::make_unique<MyEffectField>(std::move(postNewtonianField)),
-    std::make_unique<physics::integration::Rk4>());
+    std::make_unique<physics::integration::AdaptiveIntegrator>());
 ```
 
 Use `forces::separationBetween` for distances between bodies, so that every force applies the same softening.
